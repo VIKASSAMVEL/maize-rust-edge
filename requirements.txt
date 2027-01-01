@@ -1,0 +1,13 @@
+# Paper environment (Python 3.10, CUDA 12.8 cluster):
+# torch 2.8.0+cu128 was used; any recent torch with CUDA support works.
+torch>=2.0
+numpy
+scikit-learn
+scipy
+pillow
+tifffile
+matplotlib
+
+# Edge export / quantization
+onnx
+onnxruntime

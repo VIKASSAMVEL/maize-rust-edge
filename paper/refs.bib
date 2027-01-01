@@ -1,0 +1,165 @@
+% Verified via web search 2026-12-28. TODO-pruned entries removed.
+
+@string{CEA = {Computers and Electronics in Agriculture}}
+@string{SENS = {Sensors}}
+@string{APPSCI = {Applied Sciences}}
+
+% ---------- UAV multispectral crop monitoring / disease ----------
+@article{su2018wheatyellownrust,
+  author  = {Su, Jinya and Liu, Cunjia and Coombes, Matthew J. and Hu, Xiaoping and Wang, Conghao and Xu, Xiangming and others},
+  title   = {Wheat yellow rust monitoring by learning from multispectral {UAV} aerial imagery},
+  journal = CEA, volume = {158}, pages = {136--145}, year = {2018},
+  doi = {10.1016/j.compag.2018.10.017}}
+
+@article{su2019spatiotemporal,
+  author  = {Su, Jinya and others},
+  title   = {Spatio-temporal monitoring of wheat yellow rust using {UAV} multispectral imagery},
+  journal = CEA, year = {2019}, doi = {10.1016/j.compag.2019.105035}}
+
+@article{zhou2024southerncornrust,
+  author  = {Zhou, Jianfeng and others},
+  title   = {Improved monitoring of southern corn rust using {UAV}-based multi-view imagery and an attention-based deep learning method},
+  journal = CEA, volume = {224}, pages = {109232}, year = {2024},
+  doi = {10.1016/j.compag.2024.109232}}
+
+@article{leafspot2024hyperspectral,
+  title   = {Comprehensive analysis of hyperspectral features for monitoring canopy maize leaf spot disease},
+  journal = CEA, year = {2024}, doi = {10.1016/j.compag.2024.109350}}
+
+@article{wang2024tcMrsn,
+  author  = {Wang, Hanming and Zhu, Yanyan},
+  title   = {Maize leaf disease recognition based on {TC-MRSN} model in sustainable agriculture},
+  journal = CEA, volume = {221}, pages = {108915}, year = {2024},
+  doi = {10.1016/j.compag.2024.108915}}
+
+@article{sankaran2018drybean,
+  author  = {Sankaran, Sindhuja and Zhou, Jianfeng and Khot, Lav R. and Trapp, Jennifer J. and Mndolwa, Eninka and Miklas, Phillip N.},
+  title   = {High-throughput field phenotyping in dry bean using small unmanned aerial vehicle based multispectral imagery},
+  journal = CEA, volume = {151}, pages = {84--92}, year = {2018},
+  doi = {10.1016/j.compag.2018.05.034}}
+
+@article{phenomic2022maizerust,
+  title   = {Phenomic data-facilitated rust and senescence prediction in maize using machine learning algorithms},
+  journal = {Scientific Reports}, volume = {12}, year = {2022},
+  doi = {10.1038/s41598-022-11591-0}}
+
+@article{ethiopiaRust2023,
+  title   = {The potential of {UAV} and very high-resolution satellite imagery for yellow and stem rust detection and phenotyping in {Ethiopia}},
+  journal = {Scientific Reports}, volume = {13}, year = {2023},
+  doi = {10.1038/s41598-023-43770-y}}
+
+@article{maized2023,
+  title   = {{AMaizeD}: An end to end pipeline for automatic maize disease detection},
+  journal = {arXiv preprint arXiv:2308.03766},
+  year    = {2023}}
+
+% ---------- attached papers of the primary dataset (Zenodo 22062459): Suiçmez et al. 2026 ----------
+@article{suicmez2026dataset,
+  author  = {Suiçmez, Çağrı and Yılmaz, Cemal and Kahraman, Hamdi Tolga and Erdoğan, Mehmet Akif},
+  title   = {{UAV}-Derived Multispectral Datasets and Index-Guided Segmentation for Maize Water Stress and Common Rust Detection Under Real Field Conditions},
+  journal = APPSCI, volume = {16}, number = {14}, pages = {6860}, year = {2026},
+  doi = {10.3390/app16146860}}
+
+@article{suicmez2026unet,
+  author  = {Suiçmez, Çağrı and Yılmaz, Cemal and Kahraman, Hamdi Tolga and Sönmez, Yusuf},
+  title   = {A Multi-Head {UNet++} Framework with Fractional Differential Output Refinement for {UAV} Multispectral Crop Stress Mapping},
+  journal = SENS, volume = {26}, number = {10}, pages = {3228}, year = {2026},
+  doi = {10.3390/s26103228}}
+
+% ---------- architectures ----------
+@inproceedings{howard2017mobilenet,
+  title     = {{MobileNets}: Efficient convolutional neural networks for mobile vision applications},
+  booktitle = {CVPR}, year = {2017}}
+@inproceedings{tan2019efficientnet,
+  title     = {{EfficientNet}: Rethinking model scaling for convolutional neural networks},
+  booktitle = {ICML}, year = {2019}}
+@inproceedings{liu2022convnext,
+  title     = {A {ConvNet} for the 2020s},
+  booktitle = {CVPR}, year = {2022}}
+@inproceedings{hu2018senet,
+  title     = {Squeeze-and-excitation networks},
+  booktitle = {CVPR}, year = {2018}}
+@inproceedings{woo2018cbam,
+  title     = {{CBAM}: Convolutional block attention module},
+  booktitle = {ECCV}, year = {2018}}
+@inproceedings{he2016resnet,
+  title     = {Deep residual learning for image recognition},
+  booktitle = {CVPR}, year = {2016}}
+
+% ---------- segmentation / losses ----------
+@inproceedings{ronneberger2015unet,
+  title     = {U-{Net}: Convolutional networks for biomedical image segmentation},
+  booktitle = {MICCAI}, year = {2015}}
+@inproceedings{lin2017focal,
+  title     = {Focal loss for dense object detection},
+  booktitle = {ICCV}, year = {2017}}
+
+% ---------- domain adaptation ----------
+@inproceedings{long2015coral,
+  title     = {Learning transferable features with deep adaptation networks},
+  booktitle = {ICML}, year = {2015}}
+@inproceedings{ganin2016dann,
+  title     = {Domain-adversarial training of neural networks},
+  journal   = {JMLR}, year = {2016}}
+@article{tzvos2012mmd,
+  title     = {A kernel two-sample test},
+  journal   = {JMLR}, year = {2012}}
+
+% ---------- vegetation indices ----------
+@article{tucker1979,
+  author  = {Tucker, Compton J.},
+  title   = {Red and photographic infrared linear combinations for monitoring vegetation},
+  journal = {Remote Sensing of Environment}, volume = {8}, number = {2}, pages = {127--150}, year = {1979}}
+@article{rouse1974ndvi,
+  author  = {Rouse, John W. and Haas, Rhiner H. and Schell, John A. and Deering, Darwin W.},
+  title   = {Monitoring vegetation systems in the {Great Plains with {ERTS}}},
+  journal = {Third Earth Technology Resources Satellite Mission Symposium}, year = {1974}}
+
+% ---------- datasets ----------
+@misc{msuav500k,
+  title        = {{MS-UAV500K}: Foundational dataset for multispectral and {RGB} {UAV} imagery},
+  author       = {Doornbos, Jurrian and Babur, Tugkan},
+  year         = {2025}, howpublished = {Zenodo}, doi = {10.5281/zenodo.16743975}}
+@misc{zenodo22062459,
+  title        = {{UAV}-Based Multispectral Maize Dataset for Water Stress 2025 and Common Rust 2025 Detection: Full Dataset with Source Orthomosaics},
+  year         = {2026}, howpublished = {Zenodo}, doi = {10.5281/zenodo.22062459},
+  note         = {CC BY 4.0; accessed December 2026}}
+
+% ---------- edge deployment ----------
+@misc{onnx,
+  title        = {{ONNX}: Open Neural Network Exchange},
+  howpublished = {\url{https://onnx.ai}}}
+@misc{jetsondoc,
+  title        = {NVIDIA Jetson embedded platform documentation},
+  howpublished = {\url{https://developer.nvidia.com/embedded/jetson}}}
+% ---------- intro citations (verified via Crossref 2026-12-28) ----------
+@article{xie2020uavreview,
+  author  = {Xie, Chuanqi and Yang, Ce},
+  title   = {A review on plant high-throughput phenotyping traits using {UAV}-based sensors},
+  journal = CEA, volume = {178}, pages = {105731}, year = {2020},
+  doi = {10.1016/j.compag.2020.105731}}
+
+@article{feng2021uavreview,
+  author  = {Feng, Lei and Chen, Shuangshuang and Zhang, Chu and Zhang, Yanchao and He, Yong},
+  title   = {A comprehensive review on recent applications of unmanned aerial vehicle remote sensing with various sensors for high-throughput plant phenotyping},
+  journal = CEA, volume = {182}, pages = {106033}, year = {2021},
+  doi = {10.1016/j.compag.2021.106033}}
+
+@article{zheng2018rustqtl,
+  author  = {Zheng, Hongjian and Chen, Jiafa and Mu, Chunhua and Makumbi, Dan and Xu, Yunbi and Mahuku, George},
+  title   = {Combined linkage and association mapping reveal {QTL} for host plant resistance to common rust ({Puccinia sorghi}) in tropical maize},
+  journal = {{BMC Plant Biology}}, volume = {18}, pages = {310}, year = {2018},
+  doi = {10.1186/s12870-018-1520-1}}
+
+@article{shah2006sweetcorn,
+  author  = {Shah, Denis A. and Dillard, Helene R.},
+  title   = {Yield loss in sweet corn caused by {Puccinia sorghi}: a meta-analysis},
+  journal = {Plant Disease}, volume = {90}, number = {11}, pages = {1413--1418}, year = {2006},
+  doi = {10.1094/PD-90-1413}}
+
+@misc{fao2021maize,
+  author       = {{FAO}},
+  title        = {{FAOSTAT}: Crops and livestock products},
+  howpublished = {Food and Agriculture Organization of the United Nations, \url{https://www.fao.org/faostat/}},
+  year         = {2021},
+  note         = {Accessed December 2026}}

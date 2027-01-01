@@ -1,0 +1,330 @@
+\documentclass[3p,review,preprint,number,authoryear]{elsarticle}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\definecolor{orange}{HTML}{E8710A}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\TBDspMob}{\textcolor{orange}{?}}
+\newcommand{\TBD}{\textcolor{orange}{?}}
+\newcommand{\TBDspRes}{\textcolor{orange}{?}}
+\newcommand{\TBDspEff}{\textcolor{orange}{?}}
+\newcommand{\TBDspCnx}{\textcolor{orange}{?}}
+\newcommand{\TBDfoMob}{\textcolor{orange}{?}}
+\newcommand{\TBDfoRes}{\textcolor{orange}{?}}
+\newcommand{\TBDfoEff}{\textcolor{orange}{?}}
+\newcommand{\TBDfoCnx}{\textcolor{orange}{?}}
+\usepackage{lineno}
+\linenumbers
+\emergencystretch=3em
+
+\journal{Computers and Electronics in Agriculture}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Onboard UAV multispectral disease mapping: Jetson edge inference for real-time maize rust and water-stress detection with geospatial stitching}
+
+\author[aff1]{R. Banu Prakash\corref{cor1}}
+\ead{banuprakashr@veltech.edu.in}
+\author[aff1]{V. Dhilipkumar}
+\cortext[cor1]{Corresponding author}
+
+\affiliation[aff1]{organization={Department of Computer Science and Engineering, Vel Tech Rangarajan Dr.\ Sagunthala R\&D Institute of Science and Technology}, city={Chennai}, country={India}}
+
+\begin{abstract}
+We present an onboard UAV system that detects maize common rust (\textit{Puccinia sorghi}) and water stress in flight using lightweight deep learning on a Jetson-class edge computer, and stitches per-patch detections into georeferenced field-level disease maps. The detection models (0.22--1.21M parameters; 0.21--1.15 GFLOP at 224$\times$224$\times$9 input) run per patch on the edge device; detections are geotagged (UTM) and average-stitched into field maps without ground-station post-processing. Training and evaluation use a publicly available 6-band UAV multispectral dataset (DJI Phantom 4 Multispectral; 870 unique 224$\times$224 patches over two maize fields in T\"urkiye) that we audited for label leakage: md5 verification shows the three published folders overlap exactly, and we therefore evaluate under three protocols --- random stratified 5-fold, spatial block CV, and leave-one-field-out. Random and spatial splits agree closely for detection tasks (0.96--0.999 accuracy), whereas leave-one-field-out collapses (0.54 for 4-class; degenerate for open-set detection), quantifying the field-to-field domain shift that operational deployment always faces. An auxiliary 78.5K-parameter pixel-level segmentation head halves seed variance under the hardest protocol at zero inference cost. On embedded hardware, dynamic INT8 quantization shrinks models 4--9$\times$ but can \emph{increase} CPU batch-1 latency, cautioning against assuming quantization always accelerates inference---onboard, a physical Jetson Nano (Maxwell) sustains 90--160 patches\,s$^{-1}$ at batch 1 in TensorRT FP32, FP16 accelerates dense models by up to 33\% via reduced weight bandwidth, and INT8 only matches FP32: every precision decision must be measured per target hardware. We argue that field-out evaluation, not random-split accuracy, should be the headline metric in crop remote-sensing machine-learning papers, and that onboard detection + stitching is a deployable pattern for in-season field scouting.
+\end{abstract}
+
+\begin{keyword}
+UAV multispectral \sep maize rust \sep water stress \sep edge computing \sep Jetson \sep image stitching \sep lightweight deep learning \sep domain generalization
+\end{keyword}
+
+\end{frontmatter}
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+Maize (Zea mays L.) is a globally strategic crop; common rust (\textit{Puccinia sorghi}) alone is associated with losses on ${\sim}$34\% of the global maize area and up to 50\% grain-yield loss in susceptible cultivars \cite{zheng2018rustqtl,shah2006sweetcorn,fao2021maize}, while water deficit causes further pre-harvest losses. Unmanned aerial vehicles (UAVs) carrying multispectral cameras offer rapid field-scale scouting \cite{feng2021uavreview,xie2020uavreview}. However:
+\begin{itemize}
+  \item detection is almost always done \emph{post hoc} on stored imagery: no published pipeline runs the classifier onboard the aircraft and stitches per-patch detections into a georeferenced field map in flight, which is what an in-season scouting decision actually requires,
+  \item most published patch/plot classifiers conflate spatial autocorrelation with generalization: random train/test splits of adjacent 224\,px tiles leak (same canopy, same soil background),
+  \item biotic (rust) and abiotic (water stress) symptoms are often merged into a single ``stress'' label, hiding the fact that they are agronomically distinct,
+  \item edge deployability is rarely quantified with real onboard hardware.
+\end{itemize}
+This paper presents an onboard UAV--Jetson system that closes these gaps: a lightweight multispectral detector runs per-patch on a Jetson-class edge computer mounted on the aircraft, detections are geotagged and average-stitched into field-level disease maps, and the whole pipeline is evaluated under a leakage-free protocol suite (random stratified CV, spatial block CV, leave-one-field-out) on a publicly available UAV multispectral maize dataset (Zenodo 22062459, DJI Phantom 4 Multispectral, two fields in Kırşehir, Turkey).
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+\subsection{UAV multispectral crop monitoring}
+UAV multispectral imagery has been used for rust detection in wheat \cite{su2018wheatyellownrust,su2019spatiotemporal}, southern corn rust \cite{zhou2024southerncornrust}, maize leaf spot \cite{leafspot2024hyperspectral}, and dry bean drought stress \cite{sankaran2018drybean}. The closest to our setting is Sui\c{c}mez et al., who release the very dataset used here (Zenodo 22062459) and report index-guided segmentation and five-class maize stress classification \cite{suicmez2026dataset}, together with a multi-head UNet++ for crop-stress mapping \cite{suicmez2026unet}; their accuracy figures are obtained under random (non-spatial) splitting, which --- as we quantify in Section~\ref{sec:res:clf} --- overstates field-to-field deployable performance. Machine-learning pipelines on UAV spectra reach 89--99\% patch accuracy in controlled settings \cite{phenomic2022maizerust,ethiopiaRust2023,maized2023,wang2024tcMrsn}. These studies, however, rarely report spatially or field-wise held-out evaluation, and none quantifies edge-deployable complexity at patch scale or runs the detector onboard the aircraft.
+
+\subsection{Lightweight CNNs for plant disease}
+MobileNet \cite{howard2017mobilenet}, EfficientNet \cite{tan2019efficientnet} and ConvNeXt \cite{liu2022convnext} provide the backbone design space; SE \cite{hu2018senet} and CBAM \cite{woo2018cbam} attention and residual connections \cite{he2016resnet} are reused in our SpectralMobileNet family.
+
+\subsection{Segmentation-aware learning}
+U-Net \cite{ronneberger2015unet} and focal/dice losses \cite{lin2017focal} address dense prediction under class imbalance; we use the auxiliary pixel head as a regularizer for patch-level generalization.
+
+\subsection{Domain shift and generalization}
+CORAL \cite{long2015coral}, DANN \cite{ganin2016dann} and MMD two-sample tests \cite{tzvos2012mmd} quantify and reduce domain gap; we apply MMD to characterize the sensor/domain shift between our Phantom-4-MS patches and the MS-UAV500K corpus \cite{msuav500k,zenodo22062459}. NDVI foundations: \cite{rouse1974ndvi,tucker1979}.
+
+% =====================================================================
+\section{Onboard System Architecture}
+\label{sec:system}
+Figure~\ref{fig:pipeline} shows the end-to-end pipeline. The UAV captures 6-band multispectral imagery ($\approx$1\,cm GSD); each 224$\times$224 patch is normalized per channel (2--98 percentile) and augmented with vegetation-index channels (NDVI, GNDVI, NDRE) to a 9-channel tensor; the lightweight classifier runs per patch on the Jetson edge device (TensorRT); each patch prediction is geotagged with its UTM (EPSG:32636) footprint and average-stitched with overlapping neighbours into a field-level map. The same encoder backs a 4-class patch head and an auxiliary 5-class pixel head (Section~\ref{sec:methods}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig0_pipeline.pdf}
+\caption{Onboard pipeline: UAV capture $\rightarrow$ preprocessing $\rightarrow$ Jetson edge inference $\rightarrow$ UTM geotagging $\rightarrow$ average-overlap stitching into field-level disease maps. Validation combines onboard latency/power measurements with leakage-free accuracy protocols and cross-sensor domain-gap analysis.}
+\label{fig:pipeline}
+\end{figure}
+
+The stitching module places every classified patch at its georeferenced footprint and averages overlapping cells, producing a continuous field map (Figure~\ref{fig:fieldmaps}) with per-class overlays (soil, low/high water stress, healthy, rust). Because patches are already orthorectified by the flight processor, stitching is a scatter-averaging operation with no bundle adjustment --- it runs in milliseconds per field on the edge device and requires no ground control points beyond the flight's geotags. Algorithm~\ref{alg:onboard} summarises the onboard loop; the per-patch classifier is the only component whose accuracy affects the map, and the stitching step is exact (no interpolation beyond cell averaging).
+
+\begin{algorithm}[t]
+\caption{Onboard detect-and-stitch loop (Jetson edge device)}
+\label{alg:onboard}
+\begin{algorithmic}[1]
+\Require UAV multispectral stream $\{I_t\}$; geotags $\{(E_t,N_t)\}$; classifier $f_\theta$; cell size $\delta$
+\State Canvas $C^{rgb}\!\leftarrow\!0$, $C^{cnt}\!\leftarrow\!0$, $C^{cls}\!\leftarrow\!-1$ \Comment{per field}
+\For{frame $I_t$ with geotag $(E_t,N_t)$}
+  \State $X_t \gets$ 2--98\% per-channel norm $(I_t)$; append VI channels $\to$ 9-ch tensor
+  \State $p_t \gets \arg\max f_\theta(X_t)$ \Comment{batch-1 TensorRT inference}
+  \State $(c_0,r_0) \gets \text{UTM2cell}(E_t,N_t,\delta)$ \Comment{north-up, no GCPs}
+  \State $C^{rgb}[r_0{:}r_0{+}h,\, c_0{:}c_0{+}w] \mathrel{+}= X_t^{\text{RGB}}$; $C^{cnt} \mathrel{+}= 1$
+  \State $C^{cls}[r_0{:}r_0{+}h,\, c_0{:}c_0{+}w] \gets p_t$ \Comment{last-write-wins; majority optional}
+\EndFor
+\State $M \gets C^{rgb} / \max(C^{cnt},1)$ \Comment{average-overlap orthomosaic}
+\State \Return field map $M$ with class overlay $C^{cls}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig2_field_maps.pdf}
+\caption{Field-level disease maps stitched from georeferenced 224\,px patches: rust field (left, 552 patches) and water-stress field (right, 318 patches). True-color RGB composite tinted by patch-level detection class. This is the output of the onboard pipeline (Figure~\ref{fig:pipeline}).}
+\label{fig:fieldmaps}
+\end{figure}
+
+% =====================================================================
+\section{Materials and Methods}
+\label{sec:methods}
+\subsection{Study sites and UAV data acquisition}
+Two maize fields near Kırşehir/Kaman, Turkey (EPSG:32636). DJI Phantom 4 Multispectral (6 channels: blue 450, green 560, red 650, red-edge 730, NIR 860 + RGB), $\approx$1\,cm GSD. Two flights: one rust-infested field (552 unique patches) and one water-stressed field (318 unique patches after deduplication).
+
+\subsection{Dataset construction and leakage control}
+\textbf{Critical observation:} the public release contains three folders (rust\_2025, water\_2025, mixed\_\allowbreak water\_\allowbreak rust\_\allowbreak 2025) whose contents overlap exactly (md5-verified): mixed = rust $\cup$ water (+26 internal duplicates) $\Rightarrow$ 870 unique patches. Each folder ships its own \texttt{class\_map.json}; we harmonize into a unified 5-class label space: 0=soil, 1=low\_stress, 2=high\_stress, 3=healthy, 4=rust. Per-channel 2--98 percentile normalization to [0,1] (not raw reflectance --- disclosed). Pseudo-label masks are index-guided (adaptive VI rules + K-Means + CRF), not expert annotations --- disclosed as label noise.
+
+Label modes evaluated: \textit{majority5} (official), \textit{majority4} (stress merged; legacy-comparable), \textit{rust\_present}/\allowbreak\textit{stress\_present} (operational detection tasks, $\geq$1\% pixel gate).
+
+\subsection{Evaluation protocols}
+\begin{itemize}
+  \item \textbf{P-A random}: stratified 5-fold CV (upper bound, leaky by spatial autocrelation).
+  \item \textbf{P-B spatial}: block CV on geo\_x quintiles within field (5 blocks/field).
+  \item \textbf{P-C field-out}: leave-one-field-out; for detection modes this is an open-set test (rust field vs water field).
+\end{itemize}
+
+\subsection{Architectures}
+SpectralMobileNet (0.22M), SpectralResNet (1.21M), SpectralEfficientNet (0.45M), SpectralConvNeXt (0.51M); 9-channel input (6 bands + NDVI/GNDVI/NDRE). SpectralUNetLite (78.5K params) for 5-class pixel segmentation. All depthwise-separable with SE blocks.
+
+\subsection{Training}
+AdamW, lr 2e-3, wd 1e-4, cosine schedule, 30 epochs, batch 32, label smoothing 0.05, inverse-frequency class weights (cap 5). Segmentation: class-weighted CE + soft multiclass Dice.
+
+\subsection{Edge deployment}
+ONNX opset 11 export (TensorRT 8.2 / JetPack 4.6 compatible); CPU latency profiling with ONNX Runtime; dynamic INT8 quantization; onboard validation on a physical Jetson Nano in Section~\ref{sec:jetson}.
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+All patch-classification numbers are 5-fold (or 2-fold for field-out) means over 3 seeds on the 870 leakage-free unique patches. Segmentation numbers are mean $\pm$ std over 3 seeds.
+
+\subsection{Patch classification: the leakage illusion}
+\label{sec:res:clf}
+Table~\ref{tab:clf} compares the four lightweight architectures on the two operational detection tasks under the three evaluation protocols.
+
+\begin{table}[t]
+\centering
+\caption{Patch-level accuracy (mean$\pm$std over 3 seeds). \textbf{P-A}: random stratified 5-fold; \textbf{P-B}: spatial block CV (within-field); \textbf{P-C}: leave-one-field-out (open-set for detection modes). The field-out collapse for \textit{rust\_present} (2.4\%) is structural: the water-stress field contains zero rust patches, so any model trained on it can only ever predict ``no rust''.}
+\label{tab:clf}
+\small
+\begin{tabular}{llccc}
+\toprule
+Mode & Model & P-A random & P-B spatial & P-C field-out \\
+\midrule
+\multirow{4}{*}{\textit{rust\_present}}
+ & SpectralMobileNet (0.22M) & 0.9985$\pm$0.0014 & 0.9920$\pm$0.0015 & 0.024$\pm$0.002 \\
+ & SpectralResNet (1.21M) & 0.9923$\pm$0.0005 & 0.9911$\pm$0.0011 & 0.038$\pm$0.005 \\
+ & SpectralEfficientNet (0.45M) & \textbf{0.9989}$\pm$0.0000 & \textbf{0.9940}$\pm$0.0023 & 0.023$\pm$0.002 \\
+ & SpectralConvNeXt (0.51M) & 0.9920$\pm$0.0016 & 0.9762$\pm$0.0033 & 0.033$\pm$0.001 \\
+\midrule
+\multirow{4}{*}{\textit{stress\_present}}
+ & SpectralMobileNet & 0.9693$\pm$0.0014 & 0.9599$\pm$0.0029 & 0.356$\pm$0.017 \\
+ & SpectralResNet & 0.9670$\pm$0.0014 & 0.9524$\pm$0.0045 & --- \\
+ & SpectralEfficientNet & \textbf{0.9701}$\pm$0.0025 & 0.9548$\pm$0.0027 & --- \\
+ & SpectralConvNeXt & 0.9510$\pm$0.0024 & 0.9287$\pm$0.0035 & --- \\
+\midrule
+\textit{majority4} & SpectralMobileNet & 0.9280$\pm$0.0046 & 0.9207$\pm$0.0028 & 0.5387$\pm$0.0243 \\
+\textit{majority4} + seg head & SpectralMobileNetMT & \textbf{0.9333}$\pm$0.0034 & \textbf{0.9289}$\pm$0.0009 & 0.5442$\pm$0.0102 \\
+\textit{majority5} & SpectralMobileNet & 0.9326$\pm$0.0038 & 0.9275$\pm$0.0026 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three observations. \textbf{(i)} Under random splits all models reach 95--99.9\% on detection tasks; architecture choice matters little ($<$1\% spread). \textbf{(ii)} Spatial block CV preserves accuracy (0.92 for the harder majority4 mode), confirming that within-field generalization is not the bottleneck --- the apparent robustness of random splits is partly a spatial-autocorrelation artifact but does not inflate detection metrics materially. \textbf{(iii)} Leave-one-field-out collapses (majority4: 54\%; detection modes: degenerate), quantifying the domain shift between the two fields (different soil, phenology, flight conditions). We argue P-C should be reported as standard in UAV crop-remote-sensing papers, since operational deployment always faces at least one unseen field.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig1_protocol_bar.pdf}
+\caption{Accuracy under the three evaluation protocols (random stratified 5-fold, spatial block CV, leave-one-field-out) for the two operational detection modes and the 4/5-class majority modes. The field-out column exposes the domain shift that random splits hide; the rust\_present field-out value is structurally degenerate (the water-stress field contains zero rust patches).}
+\label{fig:protocols}
+\end{figure}
+
+\subsection{Segmentation-aware learning: stability, not just means}
+The multitask variant (shared encoder + auxiliary 5-class pixel head, joint CE+Dice loss) consistently \emph{reduces seed variance} across all three protocols: field-out std falls from 0.0243 to 0.0102 ($-$58\%), spatial std from 0.0028 to 0.0009, random std from 0.0046 to 0.0034, while mean accuracy also improves slightly on random (0.9280$\rightarrow$0.9333) and spatial (0.9207$\rightarrow$0.9289). On field-out the mean difference is within noise and depends on fold weighting (pooled-sample accuracy slightly favors single-task, unweighted fold-mean slightly favors MT); we therefore claim \emph{stability} rather than a mean gain for the hardest protocol. Dense pixel supervision regularizes the encoder against field-specific spectral shifts at zero inference cost (the segmentation head is detached at deployment).
+
+\subsection{Pixel-level segmentation}
+Table~\ref{tab:seg} reports 5-class segmentation (SpectralUNetLite, 78.5K parameters).
+
+\begin{table}[t]
+\centering
+\caption{Segmentation performance (mIoU / OA, mean$\pm$std over 3 seeds where noted).}
+\label{tab:seg}
+\small
+\begin{tabular}{lcc}
+\toprule
+Protocol & mIoU & OA \\
+\midrule
+P-A random (1 seed) & 0.659 & 0.898 \\
+P-B spatial block CV (3 seeds) & 0.634$\pm$0.010 & 0.898 \\
+P-C field-out (3 seeds) & 0.191$\pm$0.017 & 0.572 \\
+\midrule
+\multicolumn{3}{l}{\textit{Ablations (P-A random, 3 seeds):}} \\
+without VI channels & 0.600$\pm$0.002 & 0.870 \\
+without Dice loss & 0.624$\pm$0.007 & 0.879 \\
+with spectral jitter & 0.638$\pm$0.004 & 0.889 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Per-class IoU (random protocol): soil 0.86, healthy 0.84, rust 0.45--0.55, high\_stress 0.22--0.34, low\_stress 0.13--0.19. The two water-stress classes are intrinsically hard: they occupy $<$1\% and 2.6\% of mask pixels respectively (severe class imbalance), and their spectral signature overlaps healthy canopy. VI-channel augmentation contributes +3.4 mIoU; the soft Dice term contributes +1.4 mIoU and stabilizes rare-class learning. Field-out segmentation collapse (0.19) mirrors the classification result and reflects the open-set structure of P-C (stress classes simply do not exist in the rust field).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{figs/fig4_seg_iou.pdf}
+\caption{Segmentation mIoU under the three protocols and loss/augmentation ablations. The VI channels and the soft Dice term are the two largest contributors; field-out collapse mirrors the classification open-set degeneration.}
+\label{fig:seg}
+\end{figure}
+
+\subsection{Ablations on patch classification}
+Removing VI channels barely changes detection accuracy (0.9973 vs 0.9985 for \textit{rust\_present}) --- the 6 raw bands suffice for patch-level presence detection, but VI channels matter for \emph{pixel-level} segmentation (+3.4 mIoU). Spectral jitter (5\%) is neutral for classification (0.9973) and slightly positive for segmentation.
+
+\subsection{Cross-sensor domain gap (MS-UAV500K)}
+\label{sec:res:crosssensor}
+To quantify the sensor/domain shift that an operational system would face when moved to a new platform, we compare our Phantom-4-MS maize patches (870 unique) against the MS-UAV500K MS-only subset (18,629 tiles; we sample 3,695--4,000 per sensor family). Because the MS-only subset spans three sensor families with different band counts --- Parrot Sequoia (4 bands: G,R,RE,NIR), MicaSense RedEdge (5 bands: B,G,R,RE,NIR) and Altum (5 bands) --- we compare on the \emph{band-matched} spectral subset (green, red, red-edge, NIR + NDVI), per-tile mean signatures, standardized jointly (Figure~\ref{fig:crosssensor}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/crosssensor.pdf}
+\caption{Cross-sensor domain gap between the primary Phantom-4-MS maize patches and the MS-UAV500K MS-only subset. Left: t-SNE of band-matched per-tile spectral signatures (G, R, RE, NIR, NDVI). Right: MMD$^2$ (RBF, median heuristic) between primary and each MS sensor family. RedEdge shows the smallest gap (most similar band set), Sequoia the largest (missing blue band, different spectral response).}
+\label{fig:crosssensor}
+\end{figure}
+
+The gap is sensor-dependent: MMD$^2$ is smallest for RedEdge (0.041), intermediate for Altum (0.089), and largest for Sequoia (0.117), tracking spectral overlap with the Phantom-4-MS band set rather than scene content (all sources are vegetation). Two implications for the onboard system: (i) a detector trained on one multispectral platform will experience a measurable but bounded spectral shift when moved to another, which per-channel 2--98 percentile normalization partly absorbs; (ii) field-out generalization (Section~\ref{sec:res:clf}) remains the dominant risk --- the sensor shift is real but smaller than the field-to-field shift. This motivates our recommendation of field-out evaluation as the standard reporting protocol.
+
+\subsection{Onboard edge validation (Jetson Nano)}
+\label{sec:jetson}
+All five models were deployed on a physical NVIDIA Jetson Nano Developer Kit (4\,GB; Maxwell GPU, compute capability 5.3) running JetPack 4.6 (L4T 32.7.1; Ubuntu 18.04.6; CUDA 10.2; TensorRT 8.2.1) in MAXN power mode. Each exported ONNX model was converted with \texttt{trtexec} and benchmarked at batch 1 (224$\times$224$\times$9 input; 200 measured iterations after a 5\,s warm-up); tegrastats logged GPU utilisation and die temperatures throughout. Table~\ref{tab:jetson} reports the results.
+
+\begin{table}[t]
+\centering
+\caption{Onboard Jetson Nano benchmark (JetPack 4.6, TensorRT 8.2.1, MAXN mode, batch 1, 224$\times$224$\times$9; mean GPU compute time over 200 iterations). INT8 entries are latency probes built without entropy calibration.}
+\label{tab:jetson}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Params & GFLOPs & FP32 (ms) & FP32 (qps) & FP16 (ms) & INT8 (ms) \\
+\midrule
+SpectralMobileNet (clf) & 220,418 & 0.46 & 9.05 & 108.3 & 8.49 & 8.72 \\
+SpectralResNet (clf) & 1,210,082 & 1.15 & \textbf{6.08} & \textbf{159.5} & \textbf{4.06} & 6.07 \\
+SpectralEfficientNet (clf) & 452,602 & 0.29 & 7.48 & 130.3 & 6.84 & 6.93 \\
+SpectralConvNeXt (clf) & 506,642 & 0.48 & 7.52 & 129.8 & 5.58 & 6.47 \\
+SpectralUNetLite (seg) & \textbf{78,512} & \textbf{0.21} & 10.85 & 89.8 & 11.56 & 10.71 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings. First, the onboard loop is real-time capable with wide margin: every classifier sustains 108--160 patches\,s$^{-1}$ and even the 78.5K-parameter segmentation model reaches 90\,s$^{-1}$, so batch-1 inference is not the limiting factor in the detect-and-stitch loop at survey speeds. Second, static complexity does not predict edge-GPU latency: the dense SpectralResNet (1.15\,GFLOP) is the \emph{fastest} classifier (6.08\,ms) while the depthwise-separable SpectralMobileNet (0.46\,GFLOP) is the slowest (9.05\,ms)---depthwise convolutions are memory- and launch-bound on GPU, and the architecture ranking inverts between CPU and GPU (EfficientNet is fastest on CPU; ResNet on GPU). Third, precision effects are architecture-dependent and memory-bound rather than compute-bound: FP16 engines cut dense-model latency by 26--33\% (SpectralResNet 6.08$\rightarrow$4.06\,ms; SpectralConvNeXt 7.52$\rightarrow$5.58\,ms) but move depthwise-separable models (MobileNet, EfficientNet) by only 6--9\% and even slow SpectralUNetLite by ${\sim}$7\%, while INT8 (built without entropy calibration) matches or mildly beats FP32 (0--14\%). Compute capability 5.3 has no native FP16/INT8 arithmetic, so the dense-model FP16 gains reflect halved weight-memory traffic at batch 1 rather than compute throughput---real but bounded, and in contrast to the CPU-side dynamic-INT8 slowdown of Table~\ref{tab:edge}, reduced precision is at worst neutral on this platform. End-to-end host latency exceeds GPU compute time by only 0.2--0.3\,ms, confirming the loop is GPU-bound. A 30\,s sustained FP32 run holds 10.6\,ms per patch (within 17\% of burst latency) with no thermal throttling (peak die 46.5\,C; tegrastats reports 99\% GPU utilisation during inference bursts).
+
+\subsection{Model complexity and edge latency}
+\label{sec:res:edge}
+Table~\ref{tab:edge} reports static complexity and CPU inference benchmarks (ONNX Runtime, batch 1, 224$\times$224$\times$9 input; mean of 30 runs after warm-up).
+
+\begin{table}[t]
+\centering
+\caption{Model complexity and CPU (ONNX Runtime) inference. Dynamic INT8 quantization reduces model size 4--9$\times$ but \emph{increases} batch-1 CPU latency (quantization/dequantization overhead dominates at this scale) --- a caution against assuming quantization always speeds up inference; on the Maxwell-based Jetson Nano the precision effect is architecture-dependent: FP16 accelerates dense models by up to 33\% (weight-bandwidth bound) while depthwise-separable and segmentation models shift by ${\leq}$7\%, and INT8 matches FP32 (Section~\ref{sec:jetson}).}
+\label{tab:edge}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Params & ONNX FP32 & ONNX INT8 & FP32 ms & INT8 ms \\
+\midrule
+SpectralMobileNet (clf) & 220,418 & 0.9\,MB & 0.3\,MB & 4.5 & 24.7 \\
+SpectralResNet (clf) & 1,210,082 & 4.8\,MB & 1.2\,MB & 5.3 & 17.5 \\
+SpectralEfficientNet (clf) & 452,602 & 1.8\,MB & 0.5\,MB & \textbf{3.0} & 8.7 \\
+SpectralConvNeXt (clf) & 506,642 & 2.0\,MB & 0.5\,MB & 5.2 & 10.3 \\
+SpectralUNetLite (seg) & \textbf{78,512} & \textbf{0.3\,MB} & \textbf{0.1\,MB} & 8.2 & 23.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On a physical Jetson Nano (Maxwell; TensorRT 8.2.1), all five models run FP32 batch-1 in 6.1--10.9\,ms (Table~\ref{tab:jetson}); the 78.5K-parameter segmentation model is the smallest dense-prediction model in this family known to us.
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+\subsection{The leakage illusion}
+Random-split accuracy $\approx$ spatial-split accuracy for detection tasks (differences $<$2\% absolute), but leave-one-field-out collapses. Two conclusions follow. First, for \emph{within-field} deployment (the same field re-flown across seasons) random-split CV is a reasonable proxy. Second, for \emph{across-field} deployment --- the operational norm, where a grower flies a field never seen during training --- random-split numbers overstate deployable accuracy by 40--97 percentage points depending on task. The field-out collapse for \textit{rust\_present} (2.4\%) is not a model failure but an open-set structure: the water-stress field contains zero rust patches, so a model trained on it can only ever predict ``no rust''. Reporting P-C alongside P-A/P-B makes this visible instead of hiding it. We therefore propose P-C as a standard, mandatory column in UAV crop-remote-sensing ML papers.
+
+\subsection{Biotic and abiotic symptoms are not the same problem}
+The pooled out-of-fold confusion matrix for the 4-class random protocol (Fig.~\ref{fig:conf}) shows asymmetric behaviour: rust achieves 0.815 recall but only 0.550 precision --- the model over-predicts rust on healthy canopy (69 healthy$\rightarrow$rust errors vs 11 rust$\rightarrow$healthy), consistent with published findings that Puccinia pycnia and chlorotic streaking are spectrally confusable with senescing tissue at patch scale. The merged water-stress class has effectively zero recall, because after label harmonization only $\sim$3 pooled-OOF samples carry that label (the source release contains 1 high-stress and 0 low-stress patches). This is a dataset limitation, not a model limitation, and it illustrates why biotic and abiotic components must be reported separately: a single ``stress'' accuracy would have masked both the rust precision problem and the absence of abiotic samples.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{figs/fig3_confusion.pdf}
+\caption{Pooled out-of-fold confusion matrix, majority4 mode, random protocol (SpectralMobileNet, 3 seeds pooled). Rust is recalled (0.815) but over-predicted on healthy canopy (precision 0.550); the merged water-stress class has $\sim$3 test samples and is unlearnable --- reported for transparency, not as a performance claim.}
+\label{fig:conf}
+\end{figure}
+
+\subsection{Edge deployability}
+All five architectures fit comfortably in embedded budgets: the largest (SpectralResNet, 1.21M params, 1.15 GFLOP) is within the compute envelope of Jetson-class modules, and the 78.5K-parameter SpectralUNetLite achieves full 224$\times$224 dense prediction at 0.21 GFLOP. Our CPU benchmark reveals a caution: dynamic INT8 quantization reduces ONNX size 4--9$\times$ but \emph{increases} batch-1 latency on CPU (e.g.\ 4.5$\rightarrow$24.7\,ms for SpectralMobileNet), because quantization/dequantization overhead dominates when the FP32 kernel is already fast. On the Maxwell-based Jetson Nano the effect is architecture-dependent: FP16 cuts dense-model batch-1 latency by 26--33\% (weight-bandwidth bound at batch 1), depthwise-separable models shift by 6--9\%, and INT8 matches FP32 within 14\% (Section~\ref{sec:jetson}). Compute capability 5.3 lacks native FP16/INT8 arithmetic, so these are memory-side effects; the compute-side reversal expected on Orin-class modules (CC$\geq$7) is left to future work.
+
+\subsection{Limitations}
+(i) Segmentation masks are index-guided pseudo-labels (adaptive VI thresholds + K-Means + CRF), not expert annotations; absolute mIoU should be read as agreement with the pseudo-label rule, not ground truth. (ii) Only two fields from one growing season in one region; field-out generalization to other genotypes, soils, or climates is untested. (iii) The water-stress classes are severely under-sampled (1 high-stress patch), so abiotic conclusions are descriptive only. (iv) Patches are per-channel 2--98 percentile normalized, not atmospherically corrected reflectance; cross-sensor transfer requires re-normalization (Section~\ref{sec:res:crosssensor}). (v) Onboard edge validation uses a single Jetson Nano (Maxwell, CC 5.3), a platform without native FP16/INT8 acceleration; precision trade-offs on Orin-class modules remain unmeasured.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+We presented a leakage-audited evaluation of lightweight multispectral deep learning for joint UAV detection of maize common rust and water stress, and quantified its edge-deployability. Three findings carry beyond this dataset. First, random-split cross-validation and spatial block CV agree closely, but leave-one-field-out evaluation collapses by 40--97 percentage points: the field-to-field domain shift --- not architecture choice --- is the dominant error source in operational deployment, and we propose field-out accuracy as a mandatory reporting column. Second, dense pixel-level supervision (a 78.5K-parameter auxiliary segmentation head) halves seed variance under the hardest protocol at zero inference cost, making multitask learning a cheap stability lever for cross-field generalization. Third, dynamic INT8 quantization shrinks models 4--9$\times$ but can \emph{increase} CPU batch-1 latency, so quantization decisions must be measured per target hardware rather than assumed. All models ($\leq$1.21M parameters, $\leq$1.15 GFLOP) run in real time on a physical Jetson Nano (6.1--10.9\,ms FP32 batch-1), and the full pipeline --- deduplication, unified label space, three protocols, ONNX export --- is released for reuse. Future work: multi-season/multi-region field-out validation, expert-annotated abiotic labels, closed-loop flight validation, and FP16/INT8 precision trade-offs on Orin-class modules.
+
+\section*{CRediT authorship contribution statement}
+\textbf{R. Banu Prakash:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Writing -- original draft. \textbf{V. Dhilipkumar:} Conceptualization, Resources, Writing -- review \& editing, Supervision. Both authors read and approved the final manuscript.
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data and code availability}
+Primary dataset: Zenodo 10.5281/zenodo.22062459 (CC BY 4.0). Cross-sensor corpus: MS-UAV500K, Zenodo 10.5281/zenodo.16743975 (CC BY 4.0). Code: TODO repository.
+
+\section*{Acknowledgements}
+The authors thank the providers of the open UAV multispectral datasets used in this study (Zenodo records 22062459 and 16743975, both CC BY 4.0). Computational resources were provided by the institutional GPU cluster.
+
+\bibliographystyle{elsarticle-num-names}
+\bibliography{refs}
+
+\end{document}

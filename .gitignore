@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Outputs produced by the pipeline (regenerate, don't commit)
+outputs/
+*.pt
+*.npz
+*.onnx
+
+# LaTeX
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.spl
+*.synctex.gz
+
+# OS
+Thumbs.db
+.DS_Store
