@@ -4,25 +4,25 @@ Code and paper source for:
 
 > **Onboard UAV multispectral disease mapping: Jetson edge inference for real-time
 > maize rust and water-stress detection with geospatial stitching**
-> R. Banu Prakash, V. Dhilipkumar — Department of CSE, Vel Tech Rangarajan
+> R. Banu Prakash, V. Dhilipkumar: Department of CSE, Vel Tech Rangarajan
 > Dr. Sagunthala R&D Institute of Science and Technology, Chennai, India.
 > Submitted to _Computers and Electronics in Agriculture_ (Elsevier).
 
 The paper describes a complete **onboard** pipeline: lightweight multispectral
 detectors run per image-patch on a physical **Jetson Nano** (TensorRT 8.2.1),
 detections are geotagged in UTM (EPSG:32636) and average-stitched into
-field-level disease maps — no ground-station post-processing. The repository
+field-level disease maps: no ground-station post-processing. The repository
 contains the full training/evaluation harness, the edge-export toolchain, the
 device benchmark scripts, and the manuscript source.
 
 ## Data
 
-This repo contains **code only** — no imagery. The datasets are public:
+This repo contains **code only**: no imagery. The datasets are public:
 
-| Dataset                                                                                                                                                              | Used for                                                     | License   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------- |
-| [Zenodo 22062459](https://zenodo.org/record/22062459) — UAV multispectral maize rust / water stress (DJI Phantom 4 Multispectral, two fields in Turkiye, EPSG:32636) | primary dataset (870 unique patches after md5 deduplication) | CC BY 4.0 |
-| [Zenodo 16743975](https://zenodo.org/record/16743975) — MS-UAV500K                                                                                                   | cross-sensor domain-gap analysis (MMD / t-SNE)               | CC BY 4.0 |
+| Dataset                                                                                                                                                             | Used for                                                     | License   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------- |
+| [Zenodo 22062459](https://zenodo.org/record/22062459): UAV multispectral maize rust / water stress (DJI Phantom 4 Multispectral, two fields in Turkiye, EPSG:32636) | primary dataset (870 unique patches after md5 deduplication) | CC BY 4.0 |
+| [Zenodo 16743975](https://zenodo.org/record/16743975): MS-UAV500K                                                                                                   | cross-sensor domain-gap analysis (MMD / t-SNE)               | CC BY 4.0 |
 
 Expected local layout (all scripts assume this tree; adjust the `BASE`/`OUT_DIR`
 constants at the top of each script if you relocate it):
@@ -54,10 +54,10 @@ merged; comparable to legacy literature), `rust_present` / `stress_present`
 
 Every harness takes `--protocol {random,spatial,fieldout}`:
 
-- `random` — random stratified k-fold (the optimistic baseline; overstates
-  deployable accuracy by 40–97 percentage points in our measurements)
-- `spatial` — spatial block cross-validation (blocked splits by position)
-- `fieldout` — leave-one-field-out (the deployable metric; mandatory column
+- `random`: random stratified k-fold (the optimistic baseline; overstates
+  deployable accuracy by 40-97 percentage points in our measurements)
+- `spatial`: spatial block cross-validation (blocked splits by position)
+- `fieldout`: leave-one-field-out (the deployable metric; mandatory column
   per our proposal)
 
 Example (reproduces a paper configuration):
@@ -90,7 +90,7 @@ physical-hardware measurements from this device.
 `paper/` contains `main.tex`, `refs.bib`, and `build.ps1`.
 
 **Build note:** the bibliography step **must** use `bibtexu` (Unicode-aware),
-not MiKTeX's default byte-oriented `bibtex` — the default splits multi-byte
+not MiKTeX's default byte-oriented `bibtex`: the default splits multi-byte
 UTF-8 first names (e.g. the Turkish "Ç") when reducing them to initials and
 produces a fatal "Invalid UTF-8 byte sequence" error. `build.ps1` wraps the
 correct sequence (`pdflatex → bibtexu → pdflatex → pdflatex`) and reports
@@ -99,9 +99,9 @@ fatal/overfull/undefined-citation counts. Verified: 15 pages, 0 errors,
 
 ## Known gap (temporary)
 
-Two architecture-definition modules — `src/model.py` (SpectralMobileNet) and
-`src/comparative_study.py` (SpectralResNet, SpectralEfficientNet,
-SpectralConvNeXt) — live on the institutional GPU cluster and will be added in
+Two architecture-definition modules (`src/model.py` for SpectralMobileNet,
+`src/comparative_study.py` for SpectralResNet, SpectralEfficientNet,
+SpectralConvNeXt) live on the institutional GPU cluster and will be added in
 the next commit as soon as the campus link to it is restored. Everything else
 here is final.
 
