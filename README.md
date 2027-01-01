@@ -97,13 +97,19 @@ correct sequence (`pdflatex → bibtexu → pdflatex → pdflatex`) and reports
 fatal/overfull/undefined-citation counts. Verified: 15 pages, 0 errors,
 0 overfull boxes, 0 undefined citations.
 
-## Known gap (temporary)
+## Legacy module warning
 
-Two architecture-definition modules (`src/model.py` for SpectralMobileNet,
-`src/comparative_study.py` for SpectralResNet, SpectralEfficientNet,
-SpectralConvNeXt) live on the institutional GPU cluster and will be added in
-the next commit as soon as the campus link to it is restored. Everything else
-here is final.
+`src/dataset.py` is the legacy loader kept only for
+`src/comparative_study.py`'s standalone architecture-comparison mode. It does
+a random train/test split straight off the raw release folders, and the three
+release folders overlap exactly (the leakage this paper quantifies), so
+numbers produced through it are not comparable to the paper's headline
+results. The paper's results come from `cv_harness.py`, `mt_harness.py`, and
+`seg_harness.py`, which train on the deduplicated manifest produced by
+`prepare_dataset.py` under the three leakage-free protocols.
+
+All architecture modules (`model.py`, `comparative_study.py`, `seg_models.py`,
+`multitask.py`) are included; the repository is complete.
 
 ## License
 
